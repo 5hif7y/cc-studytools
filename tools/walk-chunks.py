@@ -2,6 +2,12 @@
 """
 RECORRE `Chunks` DE UN FStaticLODModel Y SE AUTOVALIDA.
 
+> **AVISO (4/12): los 33/40 de abajo son de ANTES del arreglo de Vogster.** En la 576
+> de Vogster el vertice rigido mide **61** y el blando **68** (4 UV + color, adelantados
+> por Vogster: `UnSkeletalMesh.cpp:958/1010`). Medido al byte en las 1.243 mallas del
+> corpus con `decoders576.py` (registro de hipotesis, n.o 87). Para recorrer una malla
+> entera, usar `decoders576.py <paquete> <export> --traza`.
+
 LA COMPROBACION QUE SE VALIDA SOLA
 ----------------------------------
 `FSkelMeshChunk` serializa, en este orden (identico en el 867 y en Batman-576,
