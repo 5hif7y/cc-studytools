@@ -249,12 +249,22 @@ def mide_paquete(ruta, sup, intrinsecas):
             fila["nivel"] = "L3"
             fila["parada"] = "sin cola nativa"
             continue
-        dec = DECODIFICADORES.get(clase)
+        # La clase o su ancestro registrado mas cercano: una subclase que anada datos
+        # propios no cuadrara al byte y no dara L3, asi que heredar es seguro.
+        dec, c = None, clase
+        for _ in range(64):
+            if c is None:
+                break
+            dec = DECODIFICADORES.get(c)
+            if dec is not None:
+                break
+            c = sup.get(c)
         if dec is None:
             fila["parada"] = "cola nativa de %d B sin decodificador" % (fin - pos)
             continue
         try:
-            q = dec(d, pos, fin, {"p": p, "k": k, "nombres": nombres})
+            q = dec(d, pos, fin, {"p": p, "k": k, "nombres": nombres,
+                                 "tags": lambda q0: recorre_tags(d, q0, fin, nombres, none_idx)})
         except Desalineado as ex:
             fila["parada"] = "decodificador: %s" % ex
             continue

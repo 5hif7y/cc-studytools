@@ -377,6 +377,544 @@ def polys(d, pos, fin, ctx=None, traza=False):
     return r.p
 
 
+# ---------------------------------------------------------------------------
+#  Tipos del guion (Core/Src/UnClass.cpp, UnProp.cpp, UnCoreNative.cpp) en la 576
+#  576 < 756 VER_MOVED_SUPERFIELD_TO_USTRUCT: SuperField va en UField, tras Next.
+#  576 < 639 VER_USTRUCT_SERIALIZE_ONDISK_SCRIPTSIZE: no hay ScriptStorageSize.
+#  HIPOTESIS (4/12): en disco el bytecode mide lo mismo que en memoria (32 bits:
+#  referencia 4 B, FName 8 B), asi que basta saltar ScriptBytecodeSize. Si fuera
+#  falso, ninguna Function acabaria al byte.
+# ---------------------------------------------------------------------------
+
+def _field(r):
+    r.i32("UField.Next")
+    r.i32("UField.SuperField")                   # 576 < 756
+
+
+def _struct(r):
+    _field(r)
+    r.i32("UStruct.ScriptText")
+    r.i32("UStruct.Children")
+    r.i32("UStruct.CppText")
+    r.i32("UStruct.Line")
+    r.i32("UStruct.TextPos")
+    n = r.cuenta("UStruct.ScriptBytecodeSize")
+    r.salta(n, "UStruct.Script")
+
+
+def _state_tail(r):
+    r.salta(16, "UState.ProbeMask+IgnoreMask")   # 576 < 691: 8 + 8
+    r.salta(2, "UState.LabelTableOffset")
+    r.i32("UState.StateFlags")
+    r.tarray("UState.FuncMap", 12)               # TMap<FName,UFunction*>
+
+
+def function(d, pos, fin, ctx=None, traza=False):
+    r = L(d, pos, fin, traza)
+    _struct(r)
+    r.salta(2, "iNative")
+    r.salta(1, "OperPrecedence")
+    flags = r.i32("FunctionFlags")
+    if flags & 0x40:                             # FUNC_Net
+        r.salta(2, "RepOffset")
+    r.salta(8, "FriendlyName")
+    return r.p
+
+
+def state(d, pos, fin, ctx=None, traza=False):
+    r = L(d, pos, fin, traza)
+    _struct(r)
+    _state_tail(r)
+    return r.p
+
+
+def uclass(d, pos, fin, ctx=None, traza=False):
+    """UClass::Serialize (UnClass.cpp:2651) en la 576: sin DontSortCategories (< 603),
+    sin DLLBindName (< 655), sin ClassGroupNames ni ClassHeaderFilename (< 789)."""
+    r = L(d, pos, fin, traza)
+    _struct(r)
+    _state_tail(r)
+    r.i32("ClassFlags")
+    r.i32("ClassWithin")
+    r.salta(8, "ClassConfigName")
+    r.tarray("ComponentNameToDefaultObjectMap", 12)
+    r.tarray("Interfaces", 8)
+    r.tarray("HideCategories", 8)
+    r.tarray("AutoExpandCategories", 8)
+    r.tarray("AutoCollapseCategories", 8)
+    r.i32("ClassDefaultObject")
+    return r.p
+
+
+def script_struct(d, pos, fin, ctx=None, traza=False):
+    """UScriptStruct::Serialize (UnClass.cpp:1825): StructFlags + defaults ETIQUETADOS."""
+    r = L(d, pos, fin, traza)
+    _struct(r)
+    r.i32("StructFlags")
+    if ctx is None or "tags" not in ctx:
+        raise Desalineado("ScriptStruct: hace falta el recorredor de etiquetas")
+    return ctx["tags"](r.p)
+
+
+def uenum(d, pos, fin, ctx=None, traza=False):
+    r = L(d, pos, fin, traza)
+    _field(r)
+    r.tarray("Names", 8)
+    return r.p
+
+
+def uconst(d, pos, fin, ctx=None, traza=False):
+    r = L(d, pos, fin, traza)
+    _field(r)
+    r.fstring("Value")
+    return r.p
+
+
+def _propiedad(extra):
+    """UProperty::Serialize (UnProp.cpp:145) + `extra` referencias de la subclase."""
+    def dec(d, pos, fin, ctx=None, traza=False):
+        r = L(d, pos, fin, traza)
+        _field(r)
+        r.i32("ArrayDim")
+        lo = r.i32("PropertyFlags.lo")
+        r.i32("PropertyFlags.hi")
+        r.salta(8, "Category")
+        r.i32("ArraySizeEnum")
+        if lo & 0x20:                            # CPF_Net
+            r.salta(2, "RepOffset")
+        for i in range(extra):
+            r.i32("ref%d" % i)
+        return r.p
+    return dec
+
+
+# ---------------------------------------------------------------------------
+#  Componentes y fisica
+# ---------------------------------------------------------------------------
+
+def decal_component(d, pos, fin, ctx=None, traza=False):
+    """UDecalComponent::Serialize (DecalComponent.cpp:1538) + FStaticReceiverData
+    (DecalRenderData.cpp:403) en la 576: sin ShadowMap1D (< 666), sin Data (< 621),
+    sin InstanceIndex (< 665)."""
+    r = L(d, pos, fin, traza)
+    n = r.cuenta("NumStaticReceivers", 1 << 16)
+    for k in range(n):
+        q = "Receiver%d" % k
+        r.i32(q + ".Component")
+        r.bulk_array(q + ".Vertices")
+        r.bulk_array(q + ".Indices")
+        r.i32(q + ".NumTriangles")
+        light_map(r, q + ".LightMap1D")
+    return r.p
+
+
+def rb_body_setup(d, pos, fin, ctx=None, traza=False):
+    """URB_BodySetup::Serialize (UnPhysAsset.cpp:591): TArray<FKCachedConvexData>."""
+    r = L(d, pos, fin, traza)
+    n = r.cuenta("PreCachedPhysData.Num", 1 << 16)
+    for k in range(n):
+        m = r.cuenta("Data%d.CachedConvexElements.Num" % k, 1 << 16)
+        for j in range(m):
+            r.bulk_array("Data%d.Elem%d" % (k, j))
+    return r.p
+
+
+def light_component(d, pos, fin, ctx=None, traza=False):
+    """ULightComponent::Serialize (LightComponent.cpp:413), 576 < 829: dos TArray<FConvexVolume>
+    obsoletos."""
+    r = L(d, pos, fin, traza)
+    for q in ("Dummy", "Dummy2"):
+        n = r.cuenta(q + ".Num", 1 << 16)
+        for k in range(n):                       # FConvexVolume (ConvexVolume.cpp:465)
+            r.tarray("%s%d.Planes" % (q, k), 16)
+            r.tarray("%s%d.PermutedPlanes" % (q, k), 16)
+    return r.p
+
+
+def seqact_interp(d, pos, fin, ctx=None, traza=False):
+    """USeqAct_Interp::Serialize (UnInterpolation.cpp:2649): SavedActorTransforms,
+    TMap<AActor*,FSavedTransform> = clave 4 + FVector 12 + FRotator 12."""
+    r = L(d, pos, fin, traza)
+    r.tarray("SavedActorTransforms", 28)
+    return r.p
+
+
+# ---------------------------------------------------------------------------
+#  Materiales  (Engine/Src/MaterialShared.cpp:1949 FMaterial::Serialize, en la 576)
+#  Las expresiones uniformes son `[FName tipo][Serialize del tipo]` (:1104). La tabla
+#  sale de los Serialize de MaterialShared.cpp; TransformRange es la adicion de Vogster.
+#  576 < 656: texturas como referencia a objeto (4 B), no como indice.
+# ---------------------------------------------------------------------------
+
+_EXPR = {
+    "FMaterialUniformExpressionTime": "",
+    "FMaterialUniformExpressionRealTime": "",
+    "FMaterialUniformExpressionConstant": "16 1",
+    "FMaterialUniformExpressionVectorParameter": "8 16",
+    "FMaterialUniformExpressionScalarParameter": "8 4",
+    "FMaterialUniformExpressionSine": "e 4",
+    "FMaterialUniformExpressionSquareRoot": "e",
+    "FMaterialUniformExpressionLength": "e",
+    "FMaterialUniformExpressionFoldedMath": "e e 1",
+    "FMaterialUniformExpressionPeriodic": "e",
+    "FMaterialUniformExpressionAppendVector": "e e 4",
+    "FMaterialUniformExpressionMin": "e e",
+    "FMaterialUniformExpressionMax": "e e",
+    "FMaterialUniformExpressionClamp": "e e e",
+    "FMaterialUniformExpressionFloor": "e",
+    "FMaterialUniformExpressionCeil": "e",
+    "FMaterialUniformExpressionFrac": "e",
+    "FMaterialUniformExpressionFmod": "e e",
+    "FMaterialUniformExpressionAbs": "e",
+    "FMaterialUniformExpressionTransformRange": "e e e e e",
+    "FMaterialUniformExpressionTexture": "4",
+    "FMaterialUniformExpressionTextureParameter": "8 4",
+    "FMaterialUniformExpressionFlipBookTextureParameter": "4",   # sin Serialize propio: el de Texture (:3081)
+}
+
+
+def _expr(r, nombres, hondo=0):
+    if hondo > 64:
+        raise Desalineado("expresion demasiado honda en %d" % r.p)
+    i = r.i32("Expr.Tipo")
+    r.i32("Expr.Tipo.Num")
+    if not (0 <= i < len(nombres)) or nombres[i] not in _EXPR:
+        raise Desalineado("tipo de expresion desconocido (%r) en %d"
+                          % (nombres[i] if 0 <= i < len(nombres) else i, r.p - 8))
+    for t in _EXPR[nombres[i]].split():
+        if t == "e":
+            _expr(r, nombres, hondo + 1)
+        else:
+            r.salta(int(t), nombres[i])
+
+
+def _material_resource(r, nombres, q):
+    n = r.cuenta(q + ".CompileErrors.Num", 1 << 16)
+    for k in range(n):
+        r.fstring(q + ".CompileErrors")
+    r.tarray(q + ".TextureDependencyLengthMap", 8)
+    r.i32(q + ".MaxTextureDependencyLength")
+    r.salta(16, q + ".Id")
+    r.i32(q + ".NumUserTexCoords")
+    for lista in ("PixelVector", "PixelScalar", "Pixel2DTexture", "CubeTexture"):  # < 656
+        n = r.cuenta(q + "." + lista + ".Num", 1 << 16)
+        for k in range(n):
+            _expr(r, nombres)
+    r.i32(q + ".bUsesSceneColor")
+    r.i32(q + ".bUsesSceneDepth")
+    r.i32(q + ".bUsesDynamicParameter")          # >= 558; LightmapUVs (645) y VS (647) no
+    r.i32(q + ".UsingTransforms")
+    r.tarray(q + ".TextureLookups", 16)          # >= 506: UScale + VScale
+    r.i32(q + ".DroppedFallbackComponents")
+    # FMaterialResource: sin BlendModeOverride (< 853)
+
+
+def _static_parameter_set(r, q):
+    """FStaticParameterSet::Serialize (MaterialShared.h:1772) en la 576."""
+    r.salta(16, q + ".BaseMaterialId")
+    r.tarray(q + ".StaticSwitchParameters", 32)
+    r.tarray(q + ".StaticComponentMaskParameters", 44)
+
+
+def material(d, pos, fin, ctx=None, traza=False):
+    """UMaterial::Serialize (Material.cpp:1304): un recurso (sin QualityMask, < 858)
+    + el recurso SM2 heredado (< 711)."""
+    r = L(d, pos, fin, traza)
+    _material_resource(r, ctx["nombres"], "SM3")
+    _material_resource(r, ctx["nombres"], "SM2")
+    return r.p
+
+
+def material_instance(d, pos, fin, ctx=None, traza=False):
+    """UMaterialInstance::Serialize (MaterialInstance.cpp:1527) con
+    bHasStaticPermutationResource: (recurso + parametros) x2, el segundo el SM2 (< 711).
+    Si la instancia no tiene permutacion estatica no hay cola y ya es L3 sin esto."""
+    r = L(d, pos, fin, traza)
+    _material_resource(r, ctx["nombres"], "SM3")
+    _static_parameter_set(r, "SM3.Static")
+    _material_resource(r, ctx["nombres"], "SM2")
+    _static_parameter_set(r, "SM2.Static")
+    return r.p
+
+
+def _cached_convex(r, q):
+    n = r.cuenta(q + ".CachedConvexElements.Num", 1 << 16)
+    for j in range(n):
+        r.bulk_array("%s.Elem%d" % (q, j))
+
+
+def brush_component(d, pos, fin, ctx=None, traza=False):
+    """UBrushComponent::Serialize (UnBrushComponent.cpp:471): FKCachedConvexData."""
+    r = L(d, pos, fin, traza)
+    _cached_convex(r, "CachedPhysBrushData")
+    return r.p
+
+
+def speedtree_component(d, pos, fin, ctx=None, traza=False):
+    """USpeedTreeComponent::Serialize (SpeedTreeComponent.cpp:1567), < SPEEDTREE_5: 4 lightmaps."""
+    r = L(d, pos, fin, traza)
+    for q in ("Branch", "Frond", "LeafCard", "Billboard"):
+        light_map(r, q + "LightMap")
+    return r.p
+
+
+def model_component(d, pos, fin, ctx=None, traza=False):
+    """UModelComponent::Serialize (UnModelComponent.cpp:159) + FModelElement (:18)."""
+    r = L(d, pos, fin, traza)
+    r.i32("Model")
+    r.i32("ZoneIndex")
+    n = r.cuenta("Elements.Num", 1 << 16)
+    for k in range(n):
+        q = "Element%d" % k
+        light_map(r, q + ".LightMap")
+        r.i32(q + ".Component")
+        r.i32(q + ".Material")
+        r.tarray(q + ".Nodes", 2)
+        r.tarray(q + ".ShadowMaps", 4)
+        r.tarray(q + ".IrrelevantLights", 16)
+    r.salta(2, "ComponentIndex")
+    r.tarray("Nodes", 2)
+    return r.p
+
+
+def sound_cue(d, pos, fin, ctx=None, traza=False):
+    """USoundCue::Serialize (UnAudioNodes.cpp:203): EditorData = TMap<USoundNode*,
+    FSoundNodeEditorData{NodePosX, NodePosY}> = 12 B por par."""
+    r = L(d, pos, fin, traza)
+    r.tarray("EditorData", 12)
+    return r.p
+
+
+def level(d, pos, fin, ctx=None, traza=False):
+    """ULevelBase::Serialize + ULevel::Serialize (UnLevel.cpp:53/320) en la 576:
+    sin DynamicTextureInstances (< 797), sin APEX (< 681), sin ConvexBSP (< 690),
+    SIN Pylons aunque 576 >= 585 (manda el paquete), sin CoverGuidRefs (< 798), sin luz precalculada (< 607)."""
+    r = L(d, pos, fin, traza)
+    r.i32("Actors.Owner")                        # TTransArray
+    r.tarray("Actors", 4)
+    for q in ("Protocol", "Host", "Map", "Portal"):  # FURL (UnURL.cpp:79)
+        r.fstring("URL." + q)
+    n = r.cuenta("URL.Op.Num", 1 << 16)
+    for k in range(n):
+        r.fstring("URL.Op")
+    r.i32("URL.Port")
+    r.i32("URL.Valid")
+    r.i32("Model")
+    r.tarray("ModelComponents", 4)
+    r.tarray("GameSequences", 4)
+    n = r.cuenta("TextureToInstancesMap.Num", 1 << 20)
+    for k in range(n):
+        r.i32("Texture")
+        r.tarray("Instances", 20)                # FSphere + TexelFactor
+    r.bulk_array("CachedPhysBSPData")
+    r.tarray("CachedPhysSMDataMap", 20)          # clave + Scale3D + CachedDataIndex
+    n = r.cuenta("CachedPhysSMDataStore.Num", 1 << 20)
+    for k in range(n):
+        _cached_convex(r, "SMDataStore%d" % k)
+    r.tarray("CachedPhysPerTriSMDataMap", 20)
+    n = r.cuenta("CachedPhysPerTriSMDataStore.Num", 1 << 20)
+    for k in range(n):
+        r.bulk_array("PerTriStore%d" % k)
+    r.i32("CachedPhysBSPDataVersion")
+    r.i32("CachedPhysSMDataVersion")
+    r.tarray("ForceStreamTextures", 8)
+    r.salta(8, "NavListStart+End")
+    r.salta(8, "CoverListStart+End")
+    # Pylons (VER_PYLONLIST_IN_ULEVEL = 585 en el 867) NO estan: el paquete lo dice --
+    # tras CoverList solo queda el INT de CrossLevelActors (EntryLevel.ccmap, export 133).
+    r.tarray("CrossLevelActors", 4)
+    return r.p
+
+
+# ---------------------------------------------------------------------------
+#  La cola final (4/12): clases con pocos bytes pero cuya forma hay que conocer
+# ---------------------------------------------------------------------------
+
+def _fmap_fstring(r, q, valor):
+    """TMap<FString, X>: cuenta + (FString + valor de `valor` bytes)."""
+    n = r.cuenta(q + ".Num", 1 << 22)
+    for k in range(n):
+        r.fstring(q + ".Key")
+        r.salta(valor, q + ".Value")
+
+
+def persistent_cooker_data(d, pos, fin, ctx=None, traza=False):
+    """UPersistentCookerData::Serialize en la 576 -- NO el del 867, que tiene 14 campos:
+    el de bm (`Editor/Src/UnContentCookers.cpp`), que tiene 6. FCookedBulkDataInfo =
+    4 INT + FName = 24; FCookedTextureFileCacheInfo = FGuid + FName + DOUBLE = 32."""
+    r = L(d, pos, fin, traza)
+    _fmap_fstring(r, "CookedBulkDataInfoMap", 24)
+    _fmap_fstring(r, "FilenameToTimeMap", 8)
+    _fmap_fstring(r, "TextureFileCacheWaste", 4)
+    # Vogster: 4 B que bm no tiene, entre la Waste y el DOUBLE. En el unico export del
+    # corpus valen 0 -- con toda probabilidad la cuenta de un TMap vacio, pero con 0
+    # elementos el tipo del elemento NO se puede saber. Se acepta solo si es 0.
+    if r.i32("Vogster.TMapVacio?") != 0:
+        raise Desalineado("el campo de Vogster tras TextureFileCacheWaste no es 0")
+    r.salta(8, "LastNonSeekfreeCookTime")
+    _fmap_fstring(r, "FilenameToCookedVersion", 4)
+    _fmap_fstring(r, "CookedTextureFileCacheInfoMap", 32)
+    return r.p
+
+
+def _convex_elem(r, q):
+    """FKConvexElem (UnPhysPublic.h:643)."""
+    r.tarray(q + ".VertexData", 12)
+    r.tarray(q + ".PermutedVertexData", 16)
+    r.tarray(q + ".FaceTriData", 4)
+    r.tarray(q + ".EdgeDirections", 12)
+    r.tarray(q + ".FaceNormalDirections", 12)
+    r.tarray(q + ".FacePlaneData", 16)
+    r.salta(25, q + ".ElemBox")                  # FBox: Min + Max + IsValid(BYTE)
+
+
+def fractured_static_mesh(d, pos, fin, ctx=None, traza=False):
+    """UFracturedStaticMesh::Serialize (UnFracturedStaticMesh.cpp:125): UStaticMesh y
+    despues lo suyo; todas sus puertas (517..557) son <= 576."""
+    p = static_mesh(d, pos, fin, ctx, traza)
+    r = L(d, p, fin, traza)
+    r.i32("SourceStaticMesh")
+    n = r.cuenta("Fragments.Num", 1 << 16)
+    for k in range(n):                           # FFragmentInfo (UnFracturedStaticMesh.h:68)
+        q = "Fragment%d" % k
+        r.salta(12, q + ".Center")
+        _convex_elem(r, q + ".ConvexHull")
+        r.salta(28, q + ".Bounds")
+        r.tarray(q + ".Neighbours", 1)
+        r.salta(12, q + ".bCanBeDestroyed+bRootFragment+bNeverSpawnPhysicsChunk")
+        r.salta(12, q + ".AverageExteriorNormal")
+        r.tarray(q + ".NeighbourDims", 4)
+    r.i32("CoreFragmentIndex")
+    r.i32("InteriorElementIndex")
+    r.salta(12 * 4, "CoreMeshScale3D+Offset+Rotation+PlaneBias")
+    r.salta(4, "NonCriticalBuildVersion+Licensee")   # 2 WORD
+    return r.p
+
+
+def speedtree(d, pos, fin, ctx=None, traza=False):
+    """USpeedTree::Serialize (SpeedTree.cpp:1028), 576 < SPEEDTREE_5: NumBytes + el .spt
+    del SDK de SpeedTree, que el motor salta. Su interior es formato propietario."""
+    r = L(d, pos, fin, traza)
+    n = r.cuenta("NumBytes")
+    r.salta(n, "SpeedTree.spt")
+    return r.p
+
+
+def font(d, pos, fin, ctx=None, traza=False):
+    """UFont::Serialize (UnFont.cpp:19), 576 >= 511: CharRemap = TMap<WORD,WORD>."""
+    r = L(d, pos, fin, traza)
+    r.tarray("CharRemap", 4)
+    return r.p
+
+
+def world(d, pos, fin, ctx=None, traza=False):
+    """UWorld::Serialize (UnWorld.cpp): con PersistentFaceFXAnimSet (>= 575), sin
+    DecalManager (>= 496); FLevelViewportInfo = 12 + 12 + 4."""
+    r = L(d, pos, fin, traza)
+    r.i32("PersistentLevel")
+    r.i32("PersistentFaceFXAnimSet")
+    r.salta(4 * 28, "EditorViews[4]")
+    r.i32("SaveGameSummary")
+    r.tarray("ExtraReferencedObjects", 4)
+    return r.p
+
+
+def _solo_tarrays(*campos):
+    def dec(d, pos, fin, ctx=None, traza=False):
+        r = L(d, pos, fin, traza)
+        for q, t in campos:
+            r.tarray(q, t)
+        return r.p
+    return dec
+
+
+def _solo_refs(n):
+    def dec(d, pos, fin, ctx=None, traza=False):
+        r = L(d, pos, fin, traza)
+        for k in range(n):
+            r.i32("ref%d" % k)
+        return r.p
+    return dec
+
+
+def ui_dynamic_field_provider(d, pos, fin, ctx=None, traza=False):
+    """UUIDynamicFieldProvider::Serialize (UnUIDataStores.cpp), 576 >= 503:
+    TMap<FName, TMap<FName, TArray<FString>>>."""
+    r = L(d, pos, fin, traza)
+    n = r.cuenta("PersistentCollectionData.Num", 1 << 16)
+    for k in range(n):
+        r.salta(8, "Field")
+        m = r.cuenta("Columnas.Num", 1 << 16)
+        for j in range(m):
+            r.salta(8, "Columna")
+            s = r.cuenta("Valores.Num", 1 << 20)
+            for i in range(s):
+                r.fstring("Valor")
+    return r.p
+
+
+def shadow_map_1d(d, pos, fin, ctx=None, traza=False):
+    """UShadowMap1D::Serialize (UnShadowMap.cpp): Samples (TResourceArray) + LightGuid."""
+    r = L(d, pos, fin, traza)
+    r.tarray("Samples", 4)                       # el paquete: TArray<FLOAT> simple, no bulk
+    r.salta(16, "LightGuid")
+    return r.p
+
+
+def fluid_surface_component(d, pos, fin, ctx=None, traza=False):
+    """UFluidSurfaceComponent::Serialize, 576 >= 546: LightMap."""
+    r = L(d, pos, fin, traza)
+    light_map(r, "LightMap")
+    return r.p
+
+
+def texture_base(d, pos, fin, ctx=None, traza=False):
+    """UTexture::Serialize (Texture.cpp:214): solo SourceArt. Para las texturas sin
+    Serialize propio (TextureCube, TextureRenderTarget*)."""
+    r = L(d, pos, fin, traza)
+    r.bulk_data("SourceArt")
+    return r.p
+
+
+def _terrain_material_resource(r, nombres, q):
+    """FTerrainMaterialResource (UnTerrainRender.cpp:785) en la 576: FMaterialResource +
+    Terrain + Mask{NumBits, QWORD BitMask} + MaterialIds; sin LightingGuid (< 600) ni
+    bEnableSpecular (< 815)."""
+    _material_resource(r, nombres, q)
+    r.i32(q + ".Terrain")
+    r.salta(12, q + ".Mask")
+    r.tarray(q + ".MaterialIds", 16)
+
+
+def terrain(d, pos, fin, ctx=None, traza=False):
+    """ATerrain::Serialize (UnTerrain.cpp:2055) en la 576 (>= 501, < 711, 504..713)."""
+    r = L(d, pos, fin, traza)
+    r.tarray("Heights", 2)
+    r.tarray("InfoData", 1)
+    n = r.cuenta("AlphaMaps.Num", 1 << 16)
+    for k in range(n):
+        r.tarray("AlphaMap%d.Data" % k, 1)
+    r.tarray("WeightedTextureMaps", 4)
+    for q in ("SM3", "SM2"):
+        n = r.cuenta(q + ".CachedMaterials.Num", 1 << 12)
+        for k in range(n):
+            _terrain_material_resource(r, ctx["nombres"], "%s.Mat%d" % (q, k))
+    r.tarray("TEMP_CachedDisplacements", 1)
+    r.salta(4, "TEMP_MaxCollisionDisplacement")
+    return r.p
+
+
+def terrain_component(d, pos, fin, ctx=None, traza=False):
+    """UTerrainComponent::Serialize (UnTerrain.cpp:4291): FTerrainBVNode = FBox(25) +
+    bIsLeaf(4) + 4 WORD (indices o FTerrainSubRegion, 8 B en los dos casos)."""
+    r = L(d, pos, fin, traza)
+    r.tarray("CollisionVertices", 12)
+    r.tarray("BVTree.Nodes", 37)
+    r.tarray("PatchBounds", 12)
+    light_map(r, "LightMap")
+    return r.p
+
+
 DECODIFICADORES = {
     "Model": model,
     "Polys": polys,
@@ -390,6 +928,56 @@ DECODIFICADORES = {
     "LightMapTexture2D": texture2d,
     "ShadowMapTexture2D": texture2d,
     "CaptSpriteTexture2D": texture2d,
+    "Function": function,
+    "State": state,
+    "Class": uclass,
+    "ScriptStruct": script_struct,
+    "Enum": uenum,
+    "Const": uconst,
+    "IntProperty": _propiedad(0),
+    "FloatProperty": _propiedad(0),
+    "BoolProperty": _propiedad(0),
+    "StrProperty": _propiedad(0),
+    "NameProperty": _propiedad(0),
+    "ByteProperty": _propiedad(1),
+    "ObjectProperty": _propiedad(1),
+    "ComponentProperty": _propiedad(1),
+    "InterfaceProperty": _propiedad(1),
+    "StructProperty": _propiedad(1),
+    "ArrayProperty": _propiedad(1),
+    "ClassProperty": _propiedad(2),
+    "MapProperty": _propiedad(2),
+    "DelegateProperty": _propiedad(2),
+    "DecalComponent": decal_component,
+    "RB_BodySetup": rb_body_setup,
+    "LightComponent": light_component,
+    "SeqAct_Interp": seqact_interp,
+    "Material": material,
+    "MaterialInstance": material_instance,
+    "BrushComponent": brush_component,
+    "SpeedTreeComponent": speedtree_component,
+    "ModelComponent": model_component,
+    "SoundCue": sound_cue,
+    "Level": level,
+    "PersistentCookerData": persistent_cooker_data,
+    "FracturedStaticMesh": fractured_static_mesh,
+    "SpeedTree": speedtree,
+    "Font": font,
+    "World": world,
+    "PhysicsAssetInstance": _solo_tarrays(("CollisionDisableTable", 12)),
+    "GuidCache": _solo_tarrays(("PackageGuidMap", 24)),
+    "ObjectRedirector": _solo_refs(1),
+    # UI de la 576: su Serialize no esta en el 867, sale de bm (UnUIStyles.cpp, UnUIPrefab.cpp)
+    "UIStyle": _solo_tarrays(("StateDataMap", 8)),
+    "UISkin": _solo_tarrays(("CursorMap", 20)),          # FName + {FName Style, UTexture*}
+    "UIPrefabInstance": _solo_tarrays(("ArchetypeToInstanceMap", 8), ("PI_ObjectMap", 8)),
+    "PrefabInstance": _solo_tarrays(("ArchetypeToInstanceMap", 8), ("PI_ObjectMap", 8)),
+    "UIDynamicFieldProvider": ui_dynamic_field_provider,
+    "ShadowMap1D": shadow_map_1d,
+    "FluidSurfaceComponent": fluid_surface_component,
+    "Texture": texture_base,
+    "Terrain": terrain,
+    "TerrainComponent": terrain_component,
 }
 
 
@@ -418,7 +1006,14 @@ def main():
     pos = cb.recorre_tags(d, pos, fin, p["nombres"], p["nombres"].index("None"))
     print("%s export %d (%s): %d..%d, cola nativa desde %d (%d B)" % (ruta, k, clase, ini, fin, pos, fin - pos))
     try:
-        q = DECODIFICADORES[clase](d, pos, fin, None, traza="--traza" in sys.argv)
+        dec, c = None, clase
+        while c and dec is None:
+            dec = DECODIFICADORES.get(c)
+            c = sup.get(c)
+        nn = p["nombres"].index("None")
+        ctx = {"p": p, "k": k, "nombres": p["nombres"],
+               "tags": lambda q0: cb.recorre_tags(d, q0, fin, p["nombres"], nn)}
+        q = dec(d, pos, fin, ctx, traza="--traza" in sys.argv)
         print("acaba en %d: %s" % (q, "EXACTO" if q == fin else "SOBRAN %d B" % (fin - q)))
     except Desalineado as ex:
         print("DESALINEADO: %s" % ex)
