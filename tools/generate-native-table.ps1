@@ -1,4 +1,4 @@
-# ---------------------------------------------------------------------------
+﻿# ---------------------------------------------------------------------------
 # generate-native-table.ps1 [-Paquetes <rutas.u>] [-Salida <fichero.NTL>]
 #
 # GENERA la tabla de nativas (.NTL) DE LOS PROPIOS PAQUETES DEL JUEGO.
@@ -35,10 +35,17 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path $PSScriptRoot -Parent
+# 6/12: como submodulo, el juego y UE Explorer estan en la raiz del espacio de
+# trabajo, un nivel mas arriba: se sube si aqui no estan.
+if (-not (Test-Path (Join-Path $raiz 'CrimeCraft')) -and
+    (Test-Path (Join-Path (Split-Path $raiz -Parent) 'CrimeCraft'))) {
+    $raiz = Split-Path $raiz -Parent
+}
 
 if (-not $Dll) {
     $candidatos = @(
         (Join-Path $raiz 'ue-explorer-1.6.2-net48-portable\ue-explorer\Eliot.UELib.dll'),
+        (Join-Path $raiz '..\ue-explorer-1.6.2-net48-portable\ue-explorer\Eliot.UELib.dll'),   # 6/12: la raiz del espacio de trabajo
         (Join-Path $raiz 'UE-Explorer\UE Explorer\bin\Release\Eliot.UELib.dll')
     )
     foreach ($c in $candidatos) {
@@ -184,8 +191,8 @@ $esperado = [ordered]@{
     '151' = '>'
     '114' = '=='
     '119' = '!='
-    '130' = '||'
-    '132' = '&&'
+    '130' = '&&'    # Object.uc: native(130) es && (6/12: estaban cruzados)
+    '132' = '||'
 }
 Write-Output "PRUEBA: lo que el codigo del juego dice que son estos indices"
 Write-Output ("  {0,-6} {1,-14} {2,-14} {3}" -f "token", "esperado", "en la tabla", "veredicto")

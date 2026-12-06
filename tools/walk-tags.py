@@ -115,6 +115,8 @@ def main():
             enums = [int(sys.argv[k + 1])]
 
     d = open(paquete, "rb").read()
+    # 6/12: sin tope, a menos de 4 KB del final se leia fuera del fichero (struct.error).
+    hasta = min(hasta, len(d))
     sp = carga("probe-properties.py")
     e = sp.lee_encabezado(d)
     nombres = sp.lee_nombres(d, e["NameOffset"], e["NameCount"])

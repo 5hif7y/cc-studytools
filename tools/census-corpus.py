@@ -68,6 +68,11 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.normpath(os.path.join(AQUI, ".."))
+# 6/12: como submodulo, el juego esta en la raiz del espacio de trabajo, un nivel
+# mas arriba; y alli esta el docs/ que lee banco-mapas.py.
+if not os.path.isdir(os.path.join(RAIZ, "CrimeCraft")) and \
+        os.path.isdir(os.path.join(RAIZ, "..", "CrimeCraft")):
+    RAIZ = os.path.normpath(os.path.join(RAIZ, ".."))
 sys.path.insert(0, AQUI)
 
 from package import lee_paquete  # noqa: E402
@@ -199,6 +204,9 @@ def main():
                 print("   %d/%d" % (i, len(rutas)))
 
         if a.limite:
+            # 6/12: antes calculaba las filas y no ensenaba nada.
+            for ruta, tam, pct, nota in filas:
+                print("   %-60s %12s B  %6s %%  %s" % (ruta, tam, pct, nota))
             continue
 
         destino = os.path.join(RAIZ, "docs", "crimecraft-%s.csv" % t)

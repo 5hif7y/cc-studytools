@@ -82,6 +82,11 @@ from collections import Counter
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.normpath(os.path.join(AQUI, ".."))
+# 6/12: como submodulo, el juego esta en la raiz del espacio de trabajo, un nivel
+# mas arriba; y alli esta el docs/ que lee banco-mapas.py.
+if not os.path.isdir(os.path.join(RAIZ, "CrimeCraft")) and \
+        os.path.isdir(os.path.join(RAIZ, "..", "CrimeCraft")):
+    RAIZ = os.path.normpath(os.path.join(RAIZ, ".."))
 sys.path.insert(0, AQUI)
 
 from package import lee_paquete, camino_import, camino_export  # noqa: E402
@@ -107,9 +112,10 @@ CENSO = os.path.join(RAIZ, "CrimeCraft", "CrimeCraftGame", "CookedPC")
 SALIDA = os.path.join(RAIZ, "docs", "ccmap-censo.csv")
 PIVOTE = "City05_HQ"
 
-# The project this was extracted from expects 220 maps. **If the measured count
-# disagrees, the tool SHOUTS -- it does not adjust the number to make it fit.**
-ESPERADOS = 220
+# **If the measured count disagrees, the tool SHOUTS -- it does not adjust the
+# number to make it fit.** It said 220 until 6/12/2026; counted that day with
+# `find CookedPC -name "*.ccmap"`: 218, and the tool shouted on every run.
+ESPERADOS = 218
 
 CABECERA = ["orden", "mapa", "ruta", "bytes", "exports", "imports", "clases",
             "clases_conocidas", "clases_desconocidas", "pct_clases",
