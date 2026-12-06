@@ -1,4 +1,4 @@
-# ---------------------------------------------------------------------------
+﻿# ---------------------------------------------------------------------------
 # probe-native-flags.ps1 [-Tokens 129,165,160] [-Paquete <ruta.u>]
 #
 # QUE BANDERAS TIENE DE VERDAD UNA NATIVA, en el export table del JUEGO.
@@ -27,12 +27,23 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path $PSScriptRoot -Parent
+# 6/12: como submodulo, el juego y UE Explorer estan en la raiz del espacio de
+# trabajo, un nivel mas arriba: se sube si aqui no estan.
+if (-not (Test-Path (Join-Path $raiz 'CrimeCraft')) -and
+    (Test-Path (Join-Path (Split-Path $raiz -Parent) 'CrimeCraft'))) {
+    $raiz = Split-Path $raiz -Parent
+}
 
 if (-not $Dll) {
     foreach ($c in @((Join-Path $raiz 'ue-explorer-1.6.2-net48-portable\ue-explorer\Eliot.UELib.dll'),
+        (Join-Path $raiz '..\ue-explorer-1.6.2-net48-portable\ue-explorer\Eliot.UELib.dll'),   # 6/12: la raiz del espacio de trabajo
                      (Join-Path $raiz 'UE-Explorer\UE Explorer\bin\Release\Eliot.UELib.dll'))) {
         if (Test-Path $c) { $Dll = (Resolve-Path $c).Path; break }
     }
+}
+if (-not $Dll -or -not (Test-Path $Dll)) {
+    Write-Output "ERROR: no se encuentra Eliot.UELib.dll. Indicarla con -Dll."
+    exit 1
 }
 [void][Reflection.Assembly]::LoadFrom($Dll)
 

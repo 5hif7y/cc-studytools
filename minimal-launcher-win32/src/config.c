@@ -95,17 +95,17 @@ static void LoadConfig(void) {
     
     /* Offline - Opciones */
     CheckDlgButton(g_hPageOffline, ID_CHK_UPDATE,
-        GetPrivateProfileStringW(L"Offline", L"UpdateIniAuto", L"0", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Offline", L"UpdateIniAuto", L"0", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g_hPageOffline, ID_CHK_SKIP,
-        GetPrivateProfileStringW(L"Offline", L"SkipScript", L"0", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Offline", L"SkipScript", L"0", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g_hPageOffline, ID_CHK_NOMOVIES,
-        GetPrivateProfileStringW(L"Offline", L"NoStartupMovies", L"1", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Offline", L"NoStartupMovies", L"1", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g_hPageOffline, ID_CHK_NOSPLASH,
-        GetPrivateProfileStringW(L"Offline", L"NoSplash", L"1", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Offline", L"NoSplash", L"1", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g_hPageOffline, ID_CHK_READY,
-        GetPrivateProfileStringW(L"Offline", L"PlayersReady", L"1", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Offline", L"PlayersReady", L"1", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g_hPageOffline, ID_CHK_LISTEN,
-        GetPrivateProfileStringW(L"Offline", L"Listen", L"1", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Offline", L"Listen", L"1", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     
     /* Offline - Parámetros numéricos */
     GetPrivateProfileStringW(L"Offline", L"MinNetPlayers", L"1", temp, 32, g_iniPath);
@@ -132,9 +132,9 @@ static void LoadConfig(void) {
     SendMessageW(hLang, CB_SELECTSTRING, 0, (LPARAM)temp);
     
     CheckDlgButton(g_hPageOnline, ID_CHK_OVERRIDE,
-        GetPrivateProfileStringW(L"Online", L"OverrideAddress", L"0", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Online", L"OverrideAddress", L"0", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g_hPageOnline, ID_CHK_ON_NOMOV,
-        GetPrivateProfileStringW(L"Online", L"NoStartupMovies", L"1", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Online", L"NoStartupMovies", L"1", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g_hPageOnline, ID_CHK_ON_NOSPL,
-        GetPrivateProfileStringW(L"Online", L"NoSplash", L"1", temp, 16, g_iniPath)[0] == L'1' ? BST_CHECKED : BST_UNCHECKED);
+        (GetPrivateProfileStringW(L"Online", L"NoSplash", L"1", temp, 16, g_iniPath), temp[0] == L'1') ? BST_CHECKED : BST_UNCHECKED);
 }

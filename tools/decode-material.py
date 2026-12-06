@@ -54,33 +54,18 @@ import package  # noqa: E402
 # Sale de `MaterialShared.cpp`; la columna de la derecha es la linea del Serialize.
 #   'ref' -> TRefCountPtr<FMaterialUniformExpression> = FName(8) + subarbol
 # ---------------------------------------------------------------------------
+# 6/12/2026: la tabla que vivia aqui estaba DUPLICADA de `decoders576._EXPR` y se
+# habia quedado atras: le faltaba TransformRange (5 subexpresiones, MaterialShared.cpp
+# :3819), leia TextureParameter al reves (es ParameterName y DESPUES el Serialize de
+# Texture, :3022) y daba a FlipBookTextureParameter 12 B cuando no tiene Serialize
+# propio (:3081: el de Texture, 4 B). La buena es la del decodificador que el censo
+# valida al byte; aqui solo se traduce a (campo, tipo).
+import decoders576  # noqa: E402
+
 TABLA = {
-    "FMaterialUniformExpressionTime": [],
-    "FMaterialUniformExpressionRealTime": [],
-    "FMaterialUniformExpressionConstant": [("Value", "FLinearColor"), ("ValueType", "BYTE")],
-    "FMaterialUniformExpressionVectorParameter": [("ParameterName", "FName"), ("DefaultValue", "FLinearColor")],
-    # OJO: el DefaultValue del ESCALAR es un FLOAT (4 B), no un color. Lo delata su
-    # propio constructor -- `FMaterialUniformExpressionScalarParameter(FName, FLOAT)`
-    # (MaterialShared.cpp:2965) -- y lo confirmo el paseo: con 16 el flujo se desplaza
-    # 12 bytes y el siguiente nombre sale fuera de la tabla. El VECTOR si es color.
-    "FMaterialUniformExpressionScalarParameter": [("ParameterName", "FName"), ("DefaultValue", "FLOAT")],
-    "FMaterialUniformExpressionSine": [("X", "ref"), ("bIsCosine", "UBOOL")],
-    "FMaterialUniformExpressionSquareRoot": [("X", "ref")],
-    "FMaterialUniformExpressionLength": [("X", "ref")],
-    "FMaterialUniformExpressionFoldedMath": [("A", "ref"), ("B", "ref"), ("Op", "BYTE")],
-    "FMaterialUniformExpressionPeriodic": [("X", "ref")],
-    "FMaterialUniformExpressionAppendVector": [("A", "ref"), ("B", "ref"), ("NumComponentsA", "INT")],
-    "FMaterialUniformExpressionMin": [("A", "ref"), ("B", "ref")],
-    "FMaterialUniformExpressionMax": [("A", "ref"), ("B", "ref")],
-    "FMaterialUniformExpressionClamp": [("Input", "ref"), ("Min", "ref"), ("Max", "ref")],
-    "FMaterialUniformExpressionFloor": [("X", "ref")],
-    "FMaterialUniformExpressionCeil": [("X", "ref")],
-    "FMaterialUniformExpressionFrac": [("X", "ref")],
-    "FMaterialUniformExpressionFmod": [("A", "ref"), ("B", "ref")],
-    "FMaterialUniformExpressionAbs": [("X", "ref")],
-    "FMaterialUniformExpressionTexture": [("Texture", "ref_tex")],
-    "FMaterialUniformExpressionTextureParameter": [("Texture", "ref_tex"), ("ParameterName", "FName")],
-    "FMaterialUniformExpressionFlipBookTextureParameter": [("Texture", "ref_tex"), ("ParameterName", "FName")],
+    nombre: [("sub%d" % k, "ref") if t == "e" else ("raw%d" % k, "RAW%s" % t)
+             for k, t in enumerate(fmt.split())]
+    for nombre, fmt in decoders576._EXPR.items()
 }
 
 TAM = {"FName": 8, "FLinearColor": 16, "UBOOL": 4, "BYTE": 1, "INT": 4, "FGuid": 16, "FLOAT": 4}
@@ -131,6 +116,8 @@ def camina_arbol(L, hondo, tope, linea):
     for campo, tipo in TABLA[nom]:
         if tipo == "ref":
             camina_arbol(L, hondo + 1, tope, linea)
+        elif tipo.startswith("RAW"):
+            L.p += int(tipo[3:])
         elif tipo == "ref_tex":
             # la textura tambien es una expresion, pero puede venir nula: un FName None.
             camina_arbol_si_no_nulo(L, hondo + 1, tope)

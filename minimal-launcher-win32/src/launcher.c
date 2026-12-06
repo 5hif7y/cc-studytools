@@ -97,6 +97,19 @@ static HBRUSH g_hStatusBrush = NULL;  /* Brush reutilizable - SIN LEAK */
 static HFONT g_hFontStatus = NULL;
 static HFONT g_hFontLaunch = NULL;
 
+/* ============================================================
+   Modulos (6/12/2026)
+   Todo es `static` y comparte el estado global de arriba: es UNA sola unidad de
+   compilacion, y los demas .c se incluyen aqui, despues del estado. Antes
+   CMakeLists compilaba launcher.c y config.c por separado y no enlazaba:
+   CreateButton, MAPS y GAME_MODES no se veian, y SaveConfig/LoadConfig eran
+   `static` en otro fichero.
+   ============================================================ */
+static void SwitchTab(int index);   /* la usa config.c, se define mas abajo */
+#include "gamedata.h"
+#include "aux-helpers.c"
+#include "config.c"
+
 
 
 /* ============================================================

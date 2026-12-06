@@ -1,4 +1,4 @@
-# ---------------------------------------------------------------------------
+﻿# ---------------------------------------------------------------------------
 # extract_uscript.ps1 -Paquete <ruta.u> [-Salida <dir>] [-Filtro <texto>]
 #
 # Recupera el UnrealScript de un paquete COCINADO de UE3.
@@ -42,6 +42,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $Dll) {
     $candidatos = @(
         (Join-Path $PSScriptRoot '..\ue-explorer-1.6.2-net48-portable\ue-explorer\Eliot.UELib.dll'),
+        (Join-Path $PSScriptRoot '..\..\ue-explorer-1.6.2-net48-portable\ue-explorer\Eliot.UELib.dll'),   # 6/12: la raiz del espacio de trabajo
         (Join-Path $PSScriptRoot '..\UE-Explorer\UE Explorer\bin\Release\Eliot.UELib.dll')
     )
     foreach ($c in $candidatos) {
