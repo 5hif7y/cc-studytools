@@ -1,0 +1,6 @@
+# Fin de linea de los scripts, se clone como se clone (T62, 6/12): con
+# core.autocrlf=true y sin esto, un clon saca los .sh en CRLF y bash no los corre.
+*.sh  text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
