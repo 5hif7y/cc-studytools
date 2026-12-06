@@ -94,7 +94,11 @@ def jerarquia_de_los_u(rutas_u):
     """clase -> superclase, de los UClass exportados por los .u del juego."""
     sup = {}
     for r in rutas_u:
-        p = package.lee_paquete(r)
+        try:
+            p = package.lee_paquete(r)
+        except Exception as ex:                     # noqa: BLE001 -- lo cuenta mide_paquete
+            print("  !! jerarquia, %s: %s" % (r, ex))
+            continue
         for x in p["exports"]:
             if x["ci"] == 0:
                 nm = package.nombre_de(p["nombres"], x["nm"])
@@ -299,6 +303,22 @@ def main():
             if f.lower().endswith((".u", ".ccmap", ".ccpk")):
                 rutas.append(os.path.join(base, f))
     rutas.sort()
+    # Sin duplicados (6/12): el mismo paquete en dos carpetas de CookedPC se contaba
+    # dos veces (352,6 MB de .u de mas). Mismo nombre, mismo tamano y mismos bytes:
+    # se mide una vez y se avisa de la otra.
+    vistos, unicas, duplicadas = {}, [], []
+    for r in rutas:
+        clave = (os.path.basename(r).lower(), os.path.getsize(r))
+        if clave in vistos:
+            with open(vistos[clave], "rb") as f1, open(r, "rb") as f2:
+                if f1.read() == f2.read():
+                    duplicadas.append((r, vistos[clave]))
+                    continue
+        vistos.setdefault(clave, r)
+        unicas.append(r)
+    for r, o in duplicadas:
+        print("  duplicado, no se cuenta: %s (= %s)" % (os.path.relpath(r, a.raiz), os.path.relpath(o, a.raiz)))
+    rutas = unicas
     if not rutas:
         print("ERROR: ningun paquete en %s -- un censo vacio no es un dato" % a.raiz)
         return 2
@@ -344,7 +364,7 @@ def main():
                               "bytes_fichero": p["bytes"], "bytes_exports": c["total"],
                               "L0": c["L0"], "L1": c["L1"], "L2": c["L2"], "L3": c["L3"],
                               "pct_L3": "%.2f" % pct(c["L3"], c["total"]),
-                              "pct_leido": "%.2f" % pct(c["L3"] + c["tags_y_prefijo"] - 0, c["total"]),
+                              "pct_leido": "%.2f" % pct(c["tags_y_prefijo"], c["total"]),  # ya incluye L3 entero
                               "problemas_estructura": "; ".join(p["problemas"]), "medido": hoy})
         if n % 50 == 0:
             print("  ... %d/%d" % (n, len(rutas)))
@@ -386,6 +406,11 @@ def main():
             for clase, c in sorted(por_clase.items(), key=lambda kv: -kv[1]["total"]):
                 w.writerow([clase, c["total"], c["L0"], c["L1"], c["L2"], c["L3"], c["n_L0"], c["n_L1"],
                             c["n_L2"], c["n_L3"], "%.2f" % pct(c["L3"], c["total"]), hoy])
+    errores = sum(1 for f in filas_fichero if f.get("error"))
+    if errores:
+        print()
+        print("ERROR: %d paquetes no se pudieron medir (ver '!!' arriba): el censo esta incompleto" % errores)
+        return 1
     return 0
 
 
