@@ -32,7 +32,8 @@ else()
     set(PLATFORM_LIBS comctl32 shell32 advapi32)
 endif()
 
-add_executable(${PROJECT_NAME} src/launcher.c src/config.c)
+# Una sola unidad: launcher.c incluye aux-helpers.c y config.c (ver alli).
+add_executable(${PROJECT_NAME} src/launcher.c)
 target_link_libraries(${PROJECT_NAME} PRIVATE ${PLATFORM_LIBS})
 
 if(WIN32)
