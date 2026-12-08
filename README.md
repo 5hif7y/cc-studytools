@@ -50,6 +50,7 @@ one command instead of trusting it.
 | **build an editor for this content** | **[`docs/CC-EDITOR-BASE.md`](docs/CC-EDITOR-BASE.md)** — the starting condition, what exists, and what is missing. **Marked incomplete on purpose** |
 | work on the stub generator | **[`docs/GENERATE-STUBS-NOTES.md`](docs/GENERATE-STUBS-NOTES.md)** — the reasoning behind `generate-stubs.py`, whose code now carries no comments |
 | use a tool | **[`docs/TOOLS.md`](docs/TOOLS.md)** |
+| debug a UE3 engine of your own (a crash with no cause, a byte of drift while loading, an absurd allocation) | **[`docs/UE3-PROBES.md`](docs/UE3-PROBES.md)** — 44 diagnostic probes, where each one goes and what it found. **In Spanish.** Our code only, no Epic source |
 
 > **The short version, so it is not a surprise later: the container is specified well
 > enough to write a reader for it today. A *map* loader also needs the property boundary
